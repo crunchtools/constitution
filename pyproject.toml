@@ -4,7 +4,7 @@
 # pytest the gate exits 2 (python-sdlc, need_lock_dep).
 [project]
 name = "constitution"
-version = "0"
+version = "2.0.0"
 requires-python = ">=3.12"
 dependencies = []
 
