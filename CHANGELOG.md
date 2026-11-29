@@ -54,6 +54,10 @@ Entries through 1.14.0 are derived from the Ratification History table in
   release in this CHANGELOG, not constitution.md's version, so each release PR
   moves them.
 
+### Fixed
+
+- pyproject.toml states the released version, so the Ashigaru App can tag the next release.
+
 ## [2.0.0] - 2026-11-24
 
 ### Changed
