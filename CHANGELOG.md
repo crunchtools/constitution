@@ -56,6 +56,7 @@ Entries through 1.14.0 are derived from the Ratification History table in
 
 ### Fixed
 
+- `.sdlc/bin/sdlc` is sdlc's current bootstrap again: cosign comes from Red Hat's hardened image on registry.access.redhat.com, never ghcr.io (a2130).
 - pyproject.toml states the released version, so the Ashigaru App can tag the next release.
 
 ## [2.0.0] - 2026-11-24
