@@ -94,7 +94,7 @@ class FakeGitHub:
         base, _, item = path.rpartition("/")
         handlers = {
             f"repos/{REPO}": lambda: {"default_branch": "main"},
-            "apps/ashigaru-crunchtools": lambda: {"id": APP_ID},
+            "apps/ashigaru-crunchtools-com": lambda: {"id": APP_ID},
             ENV_PATH: lambda: self.environment(method, body),
             POLICIES: lambda: self.branch_policies(method, body),
             RULESETS: lambda: self.ruleset_list(method, body),

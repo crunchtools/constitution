@@ -95,4 +95,4 @@ cosign_signers = [
 # The App that tags merged release pull requests (ashigaru release-tag.yml mints
 # its token from ASHIGARU_CLIENT_ID). The only actor that may create, move or
 # delete a signer's v*.*.* tags; organization admins may not.
-cosign_release_app = "ashigaru-crunchtools"
+cosign_release_app = "ashigaru-crunchtools-com"

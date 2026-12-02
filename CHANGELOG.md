@@ -11,6 +11,7 @@ Entries through 1.14.0 are derived from the Ratification History table in
 
 ### Changed
 
+- `fleet.toml` names the release App by its real slug, `ashigaru-crunchtools-com`: under the old `ashigaru-crunchtools` the App lookup 404'd, so `provision-cosign-env.py` refused every repo (a2184).
 - `fleet.toml` lists `rotv-base` among the `cosign_signers`: Roots of the Valley's base image now lives in its own repository, crunchtools/rotv-base, and signs its own releases (a2158).
 
 ### Removed
