@@ -9,6 +9,10 @@ Entries through 1.14.0 are derived from the Ratification History table in
 
 ## [Unreleased]
 
+### Changed
+
+- `fleet.toml` lists `rotv-base` among the `cosign_signers`: Roots of the Valley's base image now lives in its own repository, crunchtools/rotv-base, and signs its own releases (a2158).
+
 ### Removed
 
 - The v1 delivery workflows: `container-release.yml` and its canary, `dependency-audit.yml` and `major-tag.yml`, with their scripts, tests, `examples/` and the `.gemini/` review guide. No repository calls them since the fleet runs sdlc's `ci.yml`; `container-release.yml` was the last constitution user of the crunchtools-ci App (RT#1669).

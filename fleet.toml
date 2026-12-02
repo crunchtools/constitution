@@ -76,6 +76,7 @@ cosign_signers = [
   "rhel10-bootc-server",
   "rhel10-bootc-workstation",
   "rotv",
+  "rotv-base",
   "rt",
   "sdlc",
   "shiva",
