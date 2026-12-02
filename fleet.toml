@@ -27,6 +27,7 @@ renovate_locked_presets = [
 # repo is added here before it signs; a new image repo is added when created.
 cosign_signers = [
   "acquacotta",
+  "acquacotta-base",
   "ashigaru",
   "constitution",
   "data-collector",
