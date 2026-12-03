@@ -4,7 +4,9 @@
 # minimum version, and runs it on the runner's own podman (no `container:`, no
 # Docker): the same engine on GitHub's runners and ours. One image build per
 # release; a pull request test-builds only when a Containerfile or lockfile changes. Every
-# secret is an org secret: a fork's PR gets none, pull_request_target runs the
+# secret but the cosign key is an org secret; that key lives only in each signing
+# repo's cosign-signing environment, which the default branch and v*.*.* tags
+# alone may use. A fork's PR gets no secret, pull_request_target runs the
 # default branch's copy of this file, and only Prime's credential may change a
 # workflow. Every job that holds one runs on our uncached runners, or GitHub's
 # for a fork. The Claude token never reaches a model reading a fork's PR or an
@@ -91,6 +93,7 @@ jobs:
       && (needs.boot.result == 'success' || needs.boot.result == 'skipped' && !fromJSON(needs.check.outputs.result || '{}').boot)
     concurrency: { group: "promote-${{ github.repository }}", queue: max }
     runs-on: *secret
+    environment: ${{ fromJSON(needs.check.outputs.result || '{}').image && 'cosign-signing' || '' }}  # the cosign key's only home; an expression, as pages' is
     permissions: { contents: read }
     env: { GITHUB_TOKEN: "${{ github.token }}", SDLC_CHECK: "${{ needs.check.outputs.result }}", SDLC_IMAGE_RESULT: "${{ needs.image.outputs.result }}", SDLC_BOOT: "${{ needs.boot.result }}", SDLC_WRITE: "${{ needs.write.result }}", SDLC_RELEASE: "${{ needs.write.outputs.release }}",
            QUAY_USERNAME: "${{ secrets.QUAY_USERNAME }}", QUAY_PASSWORD: "${{ secrets.QUAY_PASSWORD }}", COSIGN_PRIVATE_KEY: "${{ secrets.COSIGN_PRIVATE_KEY }}", COSIGN_PASSWORD: "${{ secrets.COSIGN_PASSWORD }}" }

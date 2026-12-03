@@ -11,6 +11,7 @@ Entries through 1.14.0 are derived from the Ratification History table in
 
 ### Changed
 
+- The fleet `ci.yml` copy's `promote` job takes the cosign key from the repo's `cosign-signing` environment (default branch and `v*.*.*` tags only) instead of an org secret, naming it only when the plan has an image; its header says so. Not rolled out to signers until each passes `provision-cosign-env.py --check` (a2198).
 - `fleet.toml` names the release App by its real slug, `ashigaru-crunchtools-com`: under the old `ashigaru-crunchtools` the App lookup 404'd, so `provision-cosign-env.py` refused every repo (a2184).
 - `fleet.toml` lists `rotv-base` among the `cosign_signers`: Roots of the Valley's base image now lives in its own repository, crunchtools/rotv-base, and signs its own releases (a2158).
 - `fleet.toml` lists `acquacotta-base` among the `cosign_signers`: Acquacotta's base image now lives in its own repository, crunchtools/acquacotta-base, and signs its own releases (a2186).
