@@ -1,4 +1,5 @@
 # Crunchtools Constitution
+<!-- scott-rule: whole-file. Guards Scott's decision (2026-12-03): the constitution changes only with Scott's approval, enforced by the sdlc gate's scott-rules check. -->
 
 > **Version:** 2.0.0
 > **Ratified:** 2026-11-24
