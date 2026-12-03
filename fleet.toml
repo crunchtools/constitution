@@ -32,7 +32,7 @@ cosign_signers = [
   "constitution",
   "data-collector",
   "deployer",
-  "developer",
+  "claude",
   "expressvpn",
   "fhl.dc2.crunchtools.com",
   "gatehouse",
