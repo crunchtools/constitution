@@ -391,10 +391,10 @@ def test_an_unexpected_error_names_only_its_type_and_the_next_repo_runs(capsys, 
         return True
 
     monkeypatch.setattr(prov, "run_repo", boom)
-    assert run(fake, ["--check", "--only", "ashigaru,developer"]) == 1
+    assert run(fake, ["--check", "--only", "ashigaru,claude"]) == 1
     err = capsys.readouterr().err
     assert f"{REPO}: failed with ValueError" in err and PASSWORD not in err
-    assert seen == [REPO, "crunchtools/developer"]
+    assert seen == [REPO, "crunchtools/claude"]
 
 
 def test_only_names_listed_signers(capsys):
