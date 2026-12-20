@@ -356,16 +356,31 @@ def test_a_key_cosign_cannot_open_is_refused(capsys):
     assert "cosign could not open the key" in capsys.readouterr().err
 
 
-def test_the_key_reaches_cosign_by_environment_only(capsys):
+def test_the_secrets_reach_cosign_by_pipe_and_stdin_only(capsys, monkeypatch):
+    monkeypatch.setenv("COSIGN_PASSWORD", "from-the-callers-shell")
     fake, seen = FakeGitHub(), {}
 
     def runner(cmd, **kwargs):
         if cmd[0] == "cosign":
-            seen.update(kwargs["env"])
+            (fd,) = kwargs["pass_fds"]
+            seen.update(key=os.read(fd, 4096).decode(), **kwargs)
         return fake(cmd, **kwargs)
 
     assert run(fake, ["--only", "ashigaru"], KEY + PASSWORD + "\n", runner) == 0
-    assert seen["COSIGN_PRIVATE_KEY"] == KEY and seen["COSIGN_PASSWORD"] == PASSWORD
+    assert seen["key"] == KEY and seen["input"] == PASSWORD
+    assert not any(name.startswith("COSIGN_") for name in seen["env"])
+
+
+def test_a_missing_cosign_is_refused_before_any_call(capsys):
+    fake = FakeGitHub()
+
+    def runner(cmd, **kwargs):
+        if cmd[0] == "cosign":
+            raise FileNotFoundError(cmd[0])
+        return fake(cmd, **kwargs)
+
+    assert run(fake, ["--only", "ashigaru"], KEY + PASSWORD + "\n", runner) == prov.USAGE
+    assert fake.calls == [] and "cosign is not installed" in capsys.readouterr().err
 
 
 def test_a_crlf_key_is_stored_with_plain_newlines(capsys):

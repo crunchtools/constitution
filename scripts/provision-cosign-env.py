@@ -122,16 +122,30 @@ def pem_body(pem: str) -> str:
 def fleet_key(key: str, password: str, runner: Runner) -> None:
     """Refuse unless the key's public half is keys/crunchtools-bootc.pub.
 
-    cosign reads the key and password from its environment, never argv. Its
-    stderr is not quoted: what it says about a key it could not open is the
-    key's business.
+    Neither secret goes in argv or an environment: cosign reads the key from an
+    inherited pipe and, with no COSIGN_PASSWORD set and stdin not a terminal, the
+    password verbatim from stdin. Its stderr is not quoted.
     """
-    env = {**os.environ, "COSIGN_PRIVATE_KEY": key, "COSIGN_PASSWORD": password}
-    cmd = ["cosign", "public-key", "--key", "env://COSIGN_PRIVATE_KEY"]
+    env = {name: value for name, value in os.environ.items() if not name.startswith("COSIGN_")}
+    read, write = os.pipe()
     try:
-        res = runner(cmd, env=env, input=None, capture_output=True, text=True, check=False)
+        # A key is a few hundred bytes, far under a pipe's buffer: this never blocks.
+        os.write(write, key.encode())
+        os.close(write)
+        cmd = ["cosign", "public-key", "--key", f"/dev/fd/{read}"]
+        res = runner(
+            cmd,
+            env=env,
+            pass_fds=(read,),
+            input=password,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except FileNotFoundError:
         raise Refused("cosign is not installed; it derives the key's public half") from None
+    finally:
+        os.close(read)
     if res.returncode != 0:
         raise Refused(f"cosign could not open the key with that password (exit {res.returncode})")
     if pem_body(res.stdout) != pem_body(FLEET_PUB.read_text()):
