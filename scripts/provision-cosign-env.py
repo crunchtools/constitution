@@ -28,13 +28,19 @@ parts, and the secrets are set only once all three read back correctly:
 It also refuses while any existing `v*.*.*` tag names a commit the default
 branch does not carry: the ruleset stops new tags, not ones made before it.
 
+Before any call to GitHub, it derives the piped key's public half with
+`cosign public-key` and refuses, writing nothing, unless it is
+keys/crunchtools-bootc.pub: images signed with any other key fail every
+verification against the fleet's key.
+
 Running it again changes nothing but the two secret values. The key (the PEM
 block) and then the password, on one line, arrive on stdin; neither is echoed,
 written or passed in argv.
 
 `--check` reads only names and settings: which repos are provisioned, and which
 COSIGN_* secrets still exist outside the environments, in a repo or anywhere in
-the organization, stale copies some branch's jobs can read.
+the organization, stale copies some branch's jobs can read. It cannot compare a
+stored key with the fleet's: GitHub never returns a secret's value.
 
 The gh token needs admin on every repo it touches (environments and their
 secrets, rulesets) and, for `--check`, read access to organization secrets
@@ -49,6 +55,7 @@ Usage:
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -67,6 +74,7 @@ BRANCH_RULES = ("deletion", "non_fast_forward", "pull_request")
 # TAG as GitHub matches it (fnmatch, `*` never crossing `/`).
 RELEASE_TAG = re.compile(r"^v[^/]*\.[^/]*\.[^/]*$")
 FLEET = Path(__file__).resolve().parents[1] / "fleet.toml"
+FLEET_PUB = Path(__file__).resolve().parents[1] / "keys" / "crunchtools-bootc.pub"
 PEM_END = re.compile(r"^-----END [A-Z0-9 ]*PRIVATE KEY-----$")
 
 # subprocess.run, or a test's stand-in with the same keywords.
@@ -104,6 +112,30 @@ def read_secrets(text: str) -> tuple[str, str]:
     if len(rest) != 1 or not rest[0]:
         raise Refused("expected exactly one non-empty password line after the key")
     return "\n".join(lines[: end + 1]) + "\n", rest[0]
+
+
+def pem_body(pem: str) -> str:
+    """A PEM block's base64, whitespace dropped, so line wrapping never matters."""
+    return "".join(line.strip() for line in pem.splitlines() if not line.startswith("-----"))
+
+
+def fleet_key(key: str, password: str, runner: Runner) -> None:
+    """Refuse unless the key's public half is keys/crunchtools-bootc.pub.
+
+    cosign reads the key and password from its environment, never argv. Its
+    stderr is not quoted: what it says about a key it could not open is the
+    key's business.
+    """
+    env = {**os.environ, "COSIGN_PRIVATE_KEY": key, "COSIGN_PASSWORD": password}
+    cmd = ["cosign", "public-key", "--key", "env://COSIGN_PRIVATE_KEY"]
+    try:
+        res = runner(cmd, env=env, input=None, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        raise Refused("cosign is not installed; it derives the key's public half") from None
+    if res.returncode != 0:
+        raise Refused(f"cosign could not open the key with that password (exit {res.returncode})")
+    if pem_body(res.stdout) != pem_body(FLEET_PUB.read_text()):
+        raise Refused(f"the key's public half is not {FLEET_PUB.name}: not the fleet key")
 
 
 class Gh:
@@ -414,6 +446,8 @@ def main(argv: list[str] | None = None, runner: Runner = subprocess.run) -> int:
     try:
         repos = [f"{ORG}/{name}" for name in signers(args.only)]
         secrets = None if args.check else read_secrets(sys.stdin.read())
+        if secrets is not None:
+            fleet_key(*secrets, runner)
     except Refused as err:
         print(f"error: {err}", file=sys.stderr)
         return USAGE
