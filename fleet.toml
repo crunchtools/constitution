@@ -29,6 +29,7 @@ cosign_signers = [
   "acquacotta",
   "acquacotta-base",
   "ashigaru",
+  "bento",
   "constitution",
   "data-collector",
   "deployer",
