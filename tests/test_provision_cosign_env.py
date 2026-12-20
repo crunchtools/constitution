@@ -3,6 +3,8 @@
 import importlib.util
 import io
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -71,9 +73,13 @@ class FakeGitHub:
         self.secret_set_fails = False
         self.errors: dict[str, str] = {}
         self.calls: list[list[str]] = []
+        self.cosign_exit = 0
 
     def __call__(self, cmd, input=None, **_):
         self.calls.append(cmd)
+        if cmd[0] == "cosign":
+            pub = prov.FLEET_PUB.read_text()
+            return subprocess.CompletedProcess([], self.cosign_exit, stdout=pub, stderr="")
         if cmd[:3] == ["gh", "secret", "set"]:
             return self.secret_set(cmd[3], input)
         if cmd[2:4] == ["--paginate", "--slurp"]:
@@ -171,15 +177,16 @@ class FakeGitHub:
 
     def writes(self):
         reads = ("GET", "--slurp")
-        return [c for c in self.calls if c[:2] == ["gh", "secret"] or c[3] not in reads]
+        gh = [c for c in self.calls if c[0] == "gh"]
+        return [c for c in gh if c[:2] == ["gh", "secret"] or c[3] not in reads]
 
 
-def run(fake, argv, stdin=""):
-    """main() with `stdin`; asserts no secret value reached argv."""
+def run(fake, argv, stdin="", runner=None):
+    """main() with `stdin`, through `runner` (the fake); asserts no secret value reached argv."""
     old = prov.sys.stdin
     prov.sys.stdin = io.StringIO(stdin)
     try:
-        code = prov.main(argv, fake)
+        code = prov.main(argv, runner or fake)
     finally:
         prov.sys.stdin = old
     assert not any(PASSWORD in arg or "c2VjcmV0" in arg for c in fake.calls for arg in c)
@@ -211,8 +218,9 @@ def test_fresh_repo_gets_the_gate_then_the_secrets(capsys):
     assert {r["type"] for r in ruleset["rules"]} == {"creation", "update", "deletion"}
     assert ruleset["bypass_actors"] == [APP]
     assert fake.env_secrets == {"COSIGN_PRIVATE_KEY": KEY, "COSIGN_PASSWORD": PASSWORD}
+    assert fake.calls[0][:2] == ["cosign", "public-key"]
     first_secret = next(i for i, c in enumerate(fake.calls) if c[:3] == ["gh", "secret", "set"])
-    assert all(c[:2] == ["gh", "api"] for c in fake.calls[:first_secret])
+    assert all(c[:2] == ["gh", "api"] for c in fake.calls[1:first_secret])
 
 
 def test_a_wider_gate_is_narrowed_and_a_rerun_writes_only_secrets(capsys):
@@ -298,6 +306,81 @@ def test_malformed_stdin_is_refused_before_any_call(capsys, stdin):
     assert run(fake, ["--only", "ashigaru"], stdin) == prov.USAGE
     assert fake.calls == []
     assert PASSWORD not in capsys.readouterr().err
+
+
+def real_cosign(fake):
+    """cosign itself for cosign's calls, the fake for gh's."""
+
+    def runner(cmd, **kwargs):
+        if cmd[0] == "cosign":
+            return subprocess.run(cmd, **kwargs)
+        return fake(cmd, **kwargs)
+
+    return runner
+
+
+@pytest.fixture
+def throwaway_key(tmp_path):
+    """A fresh cosign key pair that is not the fleet's: (private PEM, public path)."""
+    env = {**os.environ, "COSIGN_PASSWORD": PASSWORD}
+    cmd = ["cosign", "generate-key-pair", "--output-key-prefix", "throwaway"]
+    assert shutil.which("cosign"), "cosign is in the sdlc image the gate runs in"
+    subprocess.run(cmd, cwd=tmp_path, env=env, check=True, capture_output=True)
+    return (tmp_path / "throwaway.key").read_text(), tmp_path / "throwaway.pub"
+
+
+def test_a_non_fleet_key_is_refused_before_any_call(capsys, throwaway_key):
+    fake = FakeGitHub()
+    key, _ = throwaway_key
+    stdin = key + PASSWORD + "\n"
+    assert run(fake, ["--only", "ashigaru"], stdin, real_cosign(fake)) == prov.USAGE
+    err = capsys.readouterr().err
+    assert fake.calls == [] and fake.env_secrets == {}
+    assert "not the fleet key" in err and PASSWORD not in err
+
+
+def test_a_key_whose_public_half_is_on_file_is_provisioned(monkeypatch, throwaway_key):
+    """The same real cosign call accepts a key whose public half is the one on file."""
+    fake = FakeGitHub()
+    key, pub = throwaway_key
+    monkeypatch.setattr(prov, "FLEET_PUB", pub)
+    assert run(fake, ["--only", "ashigaru"], key + PASSWORD + "\n", real_cosign(fake)) == 0
+    assert fake.env_secrets == {"COSIGN_PRIVATE_KEY": key, "COSIGN_PASSWORD": PASSWORD}
+
+
+def test_a_key_cosign_cannot_open_is_refused(capsys):
+    fake = FakeGitHub()
+    fake.cosign_exit = 1
+    assert run(fake, ["--only", "ashigaru"], KEY + PASSWORD + "\n") == prov.USAGE
+    assert [c[0] for c in fake.calls] == ["cosign"]
+    assert "cosign could not open the key" in capsys.readouterr().err
+
+
+def test_the_secrets_reach_cosign_by_pipe_and_stdin_only(capsys, monkeypatch):
+    monkeypatch.setenv("COSIGN_PASSWORD", "from-the-callers-shell")
+    fake, seen = FakeGitHub(), {}
+
+    def runner(cmd, **kwargs):
+        if cmd[0] == "cosign":
+            (fd,) = kwargs["pass_fds"]
+            seen.update(key=os.read(fd, 4096).decode(), **kwargs)
+        return fake(cmd, **kwargs)
+
+    assert run(fake, ["--only", "ashigaru"], KEY + PASSWORD + "\n", runner) == 0
+    assert seen["key"] == KEY and seen["input"] == PASSWORD
+    assert not any(name.startswith("COSIGN_") for name in seen["env"])
+
+
+def test_a_missing_cosign_is_refused_before_any_call(capsys):
+    fake = FakeGitHub()
+
+    def runner(cmd, **kwargs):
+        if cmd[0] == "cosign":
+            raise FileNotFoundError(cmd[0])
+        return fake(cmd, **kwargs)
+
+    assert run(fake, ["--only", "ashigaru"], KEY + PASSWORD + "\n", runner) == prov.USAGE
+    assert fake.calls == [] and "cosign is not installed" in capsys.readouterr().err
 
 
 def test_a_crlf_key_is_stored_with_plain_newlines(capsys):
